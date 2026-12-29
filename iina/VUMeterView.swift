@@ -17,10 +17,16 @@ class VUMeterView: NSView {
 
   private static let meterWidth: CGFloat = 10
   private static let meterSpacing: CGFloat = 6
-  private static let horizontalPadding: CGFloat = 8
+  private static let scaleWidth: CGFloat = 24
+  private static let scaleSpacing: CGFloat = 4
+  private static let horizontalPadding: CGFloat = 6
   private static let verticalPadding: CGFloat = 10
   private static let labelHeight: CGFloat = 14
   private static let refreshInterval: TimeInterval = 1.0 / 30.0
+  private static let scaleMarks: [Int] = [0, -10, -20, -30, -40, -50, -60]
+
+  /// Width reserved beside the video so the meters stay outside the picture.
+  var preferredWidth: CGFloat { intrinsicContentSize.width }
 
   private weak var mainWindow: MainWindowController?
   private weak var player: PlayerCore?
@@ -38,8 +44,7 @@ class VUMeterView: NSView {
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
-    layer?.cornerRadius = 6
-    layer?.backgroundColor = NSColor.black.withAlphaComponent(0.45).cgColor
+    layer?.backgroundColor = NSColor.black.cgColor
     setContentHuggingPriority(.required, for: .horizontal)
     setContentCompressionResistancePriority(.required, for: .horizontal)
     isHidden = true
@@ -56,14 +61,11 @@ class VUMeterView: NSView {
   override var intrinsicContentSize: NSSize {
     let meterCount: CGFloat = showsStereoMeters ? 2 : 1
     let width = Self.horizontalPadding * 2
+      + Self.scaleWidth
+      + Self.scaleSpacing
       + meterCount * Self.meterWidth
       + max(0, meterCount - 1) * Self.meterSpacing
     return NSSize(width: width, height: NSView.noIntrinsicMetric)
-  }
-
-  /// Pass mouse events through to the video so playback controls stay unchanged.
-  override func hitTest(_ point: NSPoint) -> NSView? {
-    return nil
   }
 
   /// Starts, stops, or resets the meters to match the current playback state.
@@ -71,6 +73,7 @@ class VUMeterView: NSView {
     guard let player, player.mainWindow.loaded else {
       stopRefreshing(resetLevels: true)
       isHidden = true
+      mainWindow?.updateVUMeterLayout()
       return
     }
 
@@ -81,6 +84,7 @@ class VUMeterView: NSView {
       && !Preference.bool(for: .hideVUMeters)
 
     isHidden = !shouldShow
+    mainWindow?.updateVUMeterLayout()
     guard shouldShow else {
       stopRefreshing(resetLevels: true)
       return
@@ -144,6 +148,7 @@ class VUMeterView: NSView {
       invalidateIntrinsicContentSize()
       needsLayout = true
       needsDisplay = true
+      mainWindow?.updateVUMeterLayout()
     }
   }
 
@@ -158,13 +163,12 @@ class VUMeterView: NSView {
   override func draw(_ dirtyRect: NSRect) {
     super.draw(dirtyRect)
 
-    let meterCount = showsStereoMeters ? 2 : 1
-    let totalMeterWidth = CGFloat(meterCount) * Self.meterWidth
-      + CGFloat(max(0, meterCount - 1)) * Self.meterSpacing
-    var x = (bounds.width - totalMeterWidth) / 2
     let meterBottom = Self.verticalPadding + Self.labelHeight
-    let meterHeight = max(0, bounds.height - meterBottom - Self.verticalPadding)
+    let meterTopPadding = Self.verticalPadding + Self.labelHeight
+    let meterHeight = max(0, bounds.height - meterBottom - meterTopPadding)
+    drawScale(bottom: meterBottom, height: meterHeight)
 
+    var x = Self.horizontalPadding + Self.scaleWidth + Self.scaleSpacing
     if showsStereoMeters {
       drawMeter(x: x, bottom: meterBottom, height: meterHeight, level: leftLevel, peak: leftPeak,
                 label: NSLocalizedString("vu_meter.left", comment: "Left channel VU meter"))
@@ -174,6 +178,34 @@ class VUMeterView: NSView {
     } else {
       drawMeter(x: x, bottom: meterBottom, height: meterHeight, level: leftLevel, peak: leftPeak,
                 label: NSLocalizedString("vu_meter.mono", comment: "Mono VU meter"))
+    }
+  }
+
+  private func drawScale(bottom: CGFloat, height: CGFloat) {
+    let attributes: [NSAttributedString.Key: Any] = [
+      .font: NSFont.monospacedDigitSystemFont(ofSize: 8, weight: .medium),
+      .foregroundColor: NSColor.white.withAlphaComponent(0.8)
+    ]
+    let unit = NSAttributedString(
+      string: NSLocalizedString("vu_meter.db", comment: "VU meter decibel unit"),
+      attributes: attributes
+    )
+    let unitSize = unit.size()
+    unit.draw(at: NSPoint(
+      x: Self.horizontalPadding + (Self.scaleWidth - unitSize.width) / 2,
+      y: bounds.height - Self.verticalPadding - unitSize.height
+    ))
+
+    for mark in Self.scaleMarks {
+      let normalized = VUMeterLevels.normalize(Double(mark))
+      let y = bottom + height * normalized
+      NSColor.white.withAlphaComponent(0.35).setFill()
+      NSRect(x: Self.horizontalPadding + Self.scaleWidth - 3, y: y, width: 3, height: 1).fill()
+
+      let text = NSAttributedString(string: "\(mark)", attributes: attributes)
+      let textSize = text.size()
+      let textY = min(max(y - textSize.height / 2, bottom), bottom + height - textSize.height)
+      text.draw(at: NSPoint(x: Self.horizontalPadding + Self.scaleWidth - 5 - textSize.width, y: textY))
     }
   }
 

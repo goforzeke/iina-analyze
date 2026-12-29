@@ -164,6 +164,7 @@
 "vu_meter.left" = "L";
 "vu_meter.right" = "R";
 "vu_meter.mono" = "M";
+"vu_meter.db" = "dB";
 
 // OSDMessage.swift
 "osd.pause" = "Pause";
