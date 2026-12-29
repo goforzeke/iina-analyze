@@ -126,6 +126,7 @@ struct Constants {
     static let mirror = "iina_mirror"
     static let audioEq = "iina_aeq"
     static let delogo = "iina_delogo"
+    static let vuMeter = "iina_vu"
   }
 }
 

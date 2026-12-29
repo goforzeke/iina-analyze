@@ -94,6 +94,7 @@ class MainWindowController: PlayerWindowController {
   var osdView: OSDView!
   var additionalInfoView: AdditionalInfoView!
   var bufferIndicatorView: BufferIndicatorView!
+  var vuMeterView: VUMeterView!
   var timePreviewView: TimePreviewView!
   var titlebarOnTopButton: NSButton!
   var thumbnailPeekView: ThumbnailPeekView!
@@ -283,6 +284,7 @@ class MainWindowController: PlayerWindowController {
     .blackOutMonitor,
     .useLegacyFullScreen,
     .displayTimeAndBatteryInFullScreen,
+    .hideVUMeters,
     .controlBarToolbarButtons,
     .alwaysShowOnTopIcon,
     .unlockWindowAspectRatio,
@@ -342,6 +344,9 @@ class MainWindowController: PlayerWindowController {
         }
         fadeableViews.update()
       }
+    case PK.hideVUMeters.rawValue:
+      player.ensureVUMeterFilter()
+      vuMeterView?.playbackStateChanged()
     case PK.controlBarToolbarButtons.rawValue:
       osc.setupOSCToolbarButtons()
     case PK.alwaysShowOnTopIcon.rawValue:
@@ -441,6 +446,7 @@ class MainWindowController: PlayerWindowController {
 
   private var videoViewConstraints: [NSLayoutConstraint.Attribute: NSLayoutConstraint] = [:]
   private var videoContainerConstraints: [NSLayoutConstraint.Attribute: NSLayoutConstraint] = [:]
+  private var vuMeterWidthConstraint: NSLayoutConstraint?
 
   override var mouseActionDisabledViews: [NSView?] {
     sidebars.mouseActionDisabledViews + osc.currentOSCViews + [titleBarView]
@@ -578,6 +584,15 @@ class MainWindowController: PlayerWindowController {
     addVideoViewToWindow()
     player.initVideo()
     videoView.postsFrameChangedNotifications = true
+
+    // Keep the meters beside the video, outside the picture, for the full window height.
+    vuMeterView = VUMeterView(mainWindow: self)
+    cv.addSubview(vuMeterView, positioned: .above, relativeTo: videoViewContainer)
+    vuMeterView.padding(.top, .bottom, from: cv)
+    vuMeterView.leadingAnchor.constraint(equalTo: videoViewContainer.trailingAnchor).isActive = true
+    vuMeterWidthConstraint = vuMeterView.widthAnchor.constraint(equalToConstant: vuMeterView.preferredWidth)
+    vuMeterWidthConstraint?.isActive = true
+    vuMeterView.playbackStateChanged()
 
     oscFloatingView.setupConstraints()
 
@@ -820,6 +835,20 @@ class MainWindowController: PlayerWindowController {
         .constraint(equalTo: sidebars.trailing.view.leadingAnchor)
     }
     layoutSides.forEach { videoContainerConstraints[$0]?.isActive = true }
+    applyVUMeterVideoInset()
+  }
+
+  /// Reserves a trailing strip for the VU meters so they sit beside the video.
+  func updateVUMeterLayout() {
+    applyVUMeterVideoInset()
+    window?.contentView?.layoutSubtreeIfNeeded()
+  }
+
+  private func applyVUMeterVideoInset() {
+    let width = vuMeterView?.preferredWidth ?? 0
+    vuMeterWidthConstraint?.constant = width
+    let inset = (vuMeterView?.isHidden == false) ? width : 0
+    videoContainerConstraints[.trailing]?.constant = -inset
   }
 
   private func updateVideoContainerConstraints(_ constraints: [NSLayoutConstraint.Attribute: CGFloat]) {
