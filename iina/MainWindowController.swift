@@ -588,7 +588,7 @@ class MainWindowController: PlayerWindowController {
     vuMeterView = VUMeterView(mainWindow: self)
     cv.addSubview(vuMeterView, positioned: .above, relativeTo: videoViewContainer)
     vuMeterView.padding(.trailing(8), .top(greaterThan: 24), .bottom(greaterThan: 24), from: videoViewContainer)
-    vuMeterView.center(.vertical, with: videoViewContainer)
+    vuMeterView.center(.y, with: videoViewContainer)
     vuMeterView.heightAnchor.constraint(equalTo: videoViewContainer.heightAnchor, multiplier: 0.42).isActive = true
     vuMeterView.playbackStateChanged()
 
