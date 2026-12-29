@@ -10,6 +10,10 @@ import Cocoa
 
 class FilterWindowController: NSWindowController, NSWindowDelegate {
 
+  /// Maps each displayed filter row to its index in mpv's full filter list.
+  /// The VU meter filter is omitted from the table, so these indexes can differ from the row numbers.
+  private var filterMPVIndices: [Int] = []
+
   override var windowNibName: NSNib.Name {
     return NSNib.Name("FilterWindowController")
   }
@@ -104,7 +108,16 @@ class FilterWindowController: NSWindowController, NSWindowDelegate {
     // method. Thus this method may be called after IINA has commanded mpv to shutdown. Once mpv has
     // been told to shutdown mpv APIs must not be called as it can trigger a crash in mpv.
     guard pc.info.state.active else { return }
-    filters = pc.mpv.getFilters(filterType)
+    let allFilters = pc.mpv.getFilters(filterType)
+    filters = []
+    filterMPVIndices = []
+    for (index, filter) in allFilters.enumerated() {
+      if filter.label == Constants.FilterName.vuMeter {
+        continue
+      }
+      filters.append(filter)
+      filterMPVIndices.append(index)
+    }
     filterIsSaved = [Bool](repeatElement(false, count: filters.count))
     savedFilters.forEach { savedFilter in
       if let asObject = MPVFilter(rawString: savedFilter.filterString),
@@ -121,6 +134,9 @@ class FilterWindowController: NSWindowController, NSWindowDelegate {
 
   func setFilters() {
     PlayerCore.lastActive.mpv.setFilters(filterType, filters: filters)
+    if filterType == MPVProperty.af {
+      PlayerCore.lastActive.ensureVUMeterFilter()
+    }
   }
 
   deinit {
@@ -183,10 +199,11 @@ class FilterWindowController: NSWindowController, NSWindowDelegate {
     let selectedRow = currentFiltersTableView.selectedRow
     if selectedRow >= 0 {
       let success: Bool
+      let mpvIndex = filterMPVIndices[at: selectedRow] ?? selectedRow
       if filterType == MPVProperty.vf {
-        success = pc.removeVideoFilter(filters[selectedRow], selectedRow)
+        success = pc.removeVideoFilter(filters[selectedRow], mpvIndex)
       } else {
-        success = pc.removeAudioFilter(filters[selectedRow], selectedRow)
+        success = pc.removeAudioFilter(filters[selectedRow], mpvIndex)
       }
       if success {
         reloadTable()
@@ -235,7 +252,8 @@ class FilterWindowController: NSWindowController, NSWindowDelegate {
         // Remove the filter based on the index within the list of configured filters. This is the
         // preferred way to remove a filter as using the string representation is unreliable due to
         // filters that take multiple parameters having multiple valid string representations.
-        if removeFilterFunction(savedFilter.filterString, index) {
+        let mpvIndex = filterMPVIndices[at: index] ?? index
+        if removeFilterFunction(savedFilter.filterString, mpvIndex) {
           pc.sendOSD(.removeFilter)
         }
       } else {

@@ -94,6 +94,7 @@ class MainWindowController: PlayerWindowController {
   var osdView: OSDView!
   var additionalInfoView: AdditionalInfoView!
   var bufferIndicatorView: BufferIndicatorView!
+  var vuMeterView: VUMeterView!
   var timePreviewView: TimePreviewView!
   var titlebarOnTopButton: NSButton!
   var thumbnailPeekView: ThumbnailPeekView!
@@ -578,6 +579,14 @@ class MainWindowController: PlayerWindowController {
     addVideoViewToWindow()
     player.initVideo()
     videoView.postsFrameChangedNotifications = true
+
+    // Keep the meters beside the video without changing the video view's own layout.
+    vuMeterView = VUMeterView(mainWindow: self)
+    cv.addSubview(vuMeterView, positioned: .above, relativeTo: videoViewContainer)
+    vuMeterView.padding(.trailing(8), .top(greaterThan: 24), .bottom(greaterThan: 24), from: videoViewContainer)
+    vuMeterView.center(.vertical, with: videoViewContainer)
+    vuMeterView.heightAnchor.constraint(equalTo: videoViewContainer.heightAnchor, multiplier: 0.42).isActive = true
+    vuMeterView.playbackStateChanged()
 
     oscFloatingView.setupConstraints()
 

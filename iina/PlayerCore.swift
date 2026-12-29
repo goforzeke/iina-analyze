@@ -846,6 +846,7 @@ class PlayerCore: NSObject {
     }
 
     isInMiniPlayer = true
+    mainWindow.vuMeterView?.playbackStateChanged()
 
     // restore layout
     if needRestoreLayout {
@@ -903,6 +904,7 @@ class PlayerCore: NSObject {
     // hide mini player
     miniPlayer.window?.orderOut(nil)
     isInMiniPlayer = false
+    mainWindow.vuMeterView?.playbackStateChanged()
 
     mainWindow.pendingShow = true
     if showMainWindow {
@@ -1861,6 +1863,96 @@ class PlayerCore: NSObject {
     return result
   }
 
+  /// Inserts the passthrough `astats` filter used by the player window VU meters.
+  ///
+  /// The filter is labeled so it can be found later and kept out of the user-facing
+  /// audio filter list. Adding it does not change the audio that is played.
+  func ensureVUMeterFilter() {
+    guard info.state.active, (info.aid ?? 0) != 0 else { return }
+    let filters = mpv.getFilters(MPVProperty.af)
+    if filters.contains(where: { $0.label == Constants.FilterName.vuMeter }) {
+      return
+    }
+    let filter = "@\(Constants.FilterName.vuMeter):lavfi=[astats=metadata=1:reset=1:length=0.05]"
+    if !addAudioFilter(filter) {
+      log("Failed to add VU meter audio filter", level: .warning)
+    }
+  }
+
+  /// `true` when the current audio output has distinct left and right channels.
+  func vuMeterUsesStereoChannels() -> Bool {
+    let channelCount = mpv.getInt(MPVProperty.audioParamsChannelCount)
+    if channelCount > 0 {
+      return channelCount >= 2
+    }
+    if let channels = mpv.getString(MPVProperty.audioParamsChannels)?.lowercased() {
+      return channels.contains("stereo") || channels.contains("2.")
+    }
+    return false
+  }
+
+  /// Reads the latest VU meter levels from the `astats` filter metadata.
+  func currentVUMeterLevels() -> VUMeterLevels {
+    var levels = VUMeterLevels()
+    guard info.state.active else { return levels }
+
+    let metadata = vuMeterMetadata()
+    let stereo = vuMeterUsesStereoChannels()
+    let leftRMS = metadataDB(metadata, key: "lavfi.astats.1.RMS_level")
+      ?? metadataDB(metadata, key: "lavfi.astats.Overall.RMS_level")
+    let leftPeak = metadataDB(metadata, key: "lavfi.astats.1.Peak_level")
+      ?? metadataDB(metadata, key: "lavfi.astats.Overall.Peak_level")
+    let rightRMS = stereo
+      ? (metadataDB(metadata, key: "lavfi.astats.2.RMS_level") ?? leftRMS)
+      : leftRMS
+    let rightPeak = stereo
+      ? (metadataDB(metadata, key: "lavfi.astats.2.Peak_level") ?? leftPeak)
+      : leftPeak
+
+    if let leftRMS {
+      levels.left = VUMeterLevels.normalize(leftRMS)
+    }
+    if let rightRMS {
+      levels.right = VUMeterLevels.normalize(rightRMS)
+    }
+    if let leftPeak {
+      levels.leftPeak = VUMeterLevels.normalize(leftPeak)
+    }
+    if let rightPeak {
+      levels.rightPeak = VUMeterLevels.normalize(rightPeak)
+    }
+    return levels
+  }
+
+  private func vuMeterMetadata() -> [String: String] {
+    guard let raw = mpv.getNode("af-metadata/\(Constants.FilterName.vuMeter)") else { return [:] }
+    var result: [String: String] = [:]
+    if let dict = raw as? [String: Any] {
+      for (key, value) in dict {
+        if let string = value as? String {
+          result[key] = string
+        }
+      }
+    } else if let dict = raw as? [String: Any?] {
+      for (key, value) in dict {
+        if let string = value as? String {
+          result[key] = string
+        }
+      }
+    }
+    return result
+  }
+
+  private func metadataDB(_ metadata: [String: String], key: String) -> Double? {
+    guard let raw = metadata[key]?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+      return nil
+    }
+    if raw.lowercased() == "-inf" || raw.lowercased() == "inf" || raw.lowercased() == "nan" {
+      return -.infinity
+    }
+    return Double(raw)
+  }
+
   /// Remove an audio filter based on its position in the list of filters.
   ///
   /// Removing a filter based on its position within the filter list is the preferred way to do it as per discussion with the mpv project.
@@ -2272,6 +2364,8 @@ class PlayerCore: NSObject {
     }
     postNotification(.iinaFileLoaded)
     events.emit(.fileLoaded, data: info.currentURL?.absoluteString ?? "")
+    ensureVUMeterFilter()
+    mainWindow.vuMeterView?.playbackStateChanged()
 
     Task { @MainActor in
       mainWindow.liveText.requestAnalysis()
@@ -2293,7 +2387,12 @@ class PlayerCore: NSObject {
 
   func afChanged() {
     guard info.state.active else { return }
+    // Keep the VU meter filter in place if another filter change replaced the chain.
+    if info.state.loaded {
+      ensureVUMeterFilter()
+    }
     postNotification(.iinaAFChanged)
+    mainWindow.vuMeterView?.playbackStateChanged()
   }
 
   func aidChanged() {
@@ -2304,6 +2403,7 @@ class PlayerCore: NSObject {
     mainWindow?.volumeSlider.isHidden = (info.aid == 0)
     postNotification(.iinaAIDChanged)
     sendOSD(.track(info.currentTrack(.audio) ?? .noneAudioTrack))
+    mainWindow.vuMeterView?.playbackStateChanged()
   }
 
   /// The mpv [audio-device-list](https://mpv.io/manual/stable/#command-interface-audio-device-list)
@@ -2393,6 +2493,7 @@ class PlayerCore: NSObject {
     if info.state != .loading {
       log("Playback has stopped")
       info.state = .idle
+      mainWindow.vuMeterView?.playbackStateChanged()
       postNotification(.iinaPlayerStopped)
       if let pendingUrl {
         self.pendingUrl = nil
@@ -2437,6 +2538,7 @@ class PlayerCore: NSObject {
       mainWindow.setWindowFloatingOnTop(!paused)
     }
     syncUI(.playButton)
+    mainWindow.vuMeterView?.playbackStateChanged()
 
     Task { @MainActor in
       if paused {
@@ -2808,6 +2910,7 @@ class PlayerCore: NSObject {
       }
       info.state = Preference.bool(for: .pauseWhenOpen) ? .paused : .playing
       syncUI(.playButton)
+      mainWindow.vuMeterView?.playbackStateChanged()
       if Preference.bool(for: .fullScreenWhenOpen) && !mainWindow.fsState.isFullscreen && !isInMiniPlayer {
         mainWindow.toggleWindowFullScreen()
       }
