@@ -162,6 +162,7 @@ struct Preference {
     static let musicModeShowAlbumArt = Key("musicModeShowAlbumArt")
 
     static let displayTimeAndBatteryInFullScreen = Key("displayTimeAndBatteryInFullScreen")
+    static let hideVUMeters = Key("hideVUMeters")
 
     static let windowBehaviorWhenPip = Key("windowBehaviorWhenPip")
     static let pauseWhenPip = Key("pauseWhenPip")
@@ -1123,6 +1124,7 @@ struct Preference {
     .musicModeShowPlaylist: false,
     .musicModeShowAlbumArt: true,
     .displayTimeAndBatteryInFullScreen: false,
+    .hideVUMeters: false,
 
     .windowBehaviorWhenPip: WindowBehaviorWhenPip.hide.rawValue,
     .pauseWhenPip: false,
@@ -1465,6 +1467,7 @@ struct Preference {
            .forceDedicatedGPU,
            .fullScreenWhenOpen,
            .groupSimultaneousOpensInPlaylist,
+           .hideVUMeters,
            .ignoreAssStyles,
            .iinaEnablePluginSystem,
            .keepOpenOnFileEnd,

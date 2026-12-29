@@ -1868,7 +1868,11 @@ class PlayerCore: NSObject {
   /// The filter is labeled so it can be found later and kept out of the user-facing
   /// audio filter list. Adding it does not change the audio that is played.
   func ensureVUMeterFilter() {
-    guard info.state.active, (info.aid ?? 0) != 0 else { return }
+    guard info.state.active else { return }
+    if Preference.bool(for: .hideVUMeters) || (info.aid ?? 0) == 0 {
+      removeVUMeterFilter()
+      return
+    }
     let filters = mpv.getFilters(MPVProperty.af)
     if filters.contains(where: { $0.label == Constants.FilterName.vuMeter }) {
       return
@@ -1876,6 +1880,16 @@ class PlayerCore: NSObject {
     let filter = "@\(Constants.FilterName.vuMeter):lavfi=[astats=metadata=1:reset=1:length=0.05]"
     if !addAudioFilter(filter) {
       log("Failed to add VU meter audio filter", level: .warning)
+    }
+  }
+
+  /// Removes the internal VU meter filter when the meters are hidden or audio is unavailable.
+  func removeVUMeterFilter() {
+    guard info.state.active else { return }
+    let filters = mpv.getFilters(MPVProperty.af)
+    guard filters.contains(where: { $0.label == Constants.FilterName.vuMeter }) else { return }
+    if !removeAudioFilter("@\(Constants.FilterName.vuMeter)") {
+      log("Failed to remove VU meter audio filter", level: .warning)
     }
   }
 

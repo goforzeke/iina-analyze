@@ -201,6 +201,9 @@ class SettingsPageUI: SettingsPage {
         SettingsItem.Switch()
           .image(name: "info.bubble")
           .bindTo(.displayTimeAndBatteryInFullScreen)
+        SettingsItem.Switch()
+          .image(name: "waveform")
+          .bindTo(.hideVUMeters)
       }
     }
   }

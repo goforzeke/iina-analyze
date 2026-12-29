@@ -78,6 +78,7 @@ class VUMeterView: NSView {
       && (player.info.aid ?? 0) != 0
       && !player.isInMiniPlayer
       && !player.disableUI
+      && !Preference.bool(for: .hideVUMeters)
 
     isHidden = !shouldShow
     guard shouldShow else {
@@ -165,11 +166,14 @@ class VUMeterView: NSView {
     let meterHeight = max(0, bounds.height - meterBottom - Self.verticalPadding)
 
     if showsStereoMeters {
-      drawMeter(x: x, bottom: meterBottom, height: meterHeight, level: leftLevel, peak: leftPeak, label: "L")
+      drawMeter(x: x, bottom: meterBottom, height: meterHeight, level: leftLevel, peak: leftPeak,
+                label: NSLocalizedString("vu_meter.left", comment: "Left channel VU meter"))
       x += Self.meterWidth + Self.meterSpacing
-      drawMeter(x: x, bottom: meterBottom, height: meterHeight, level: rightLevel, peak: rightPeak, label: "R")
+      drawMeter(x: x, bottom: meterBottom, height: meterHeight, level: rightLevel, peak: rightPeak,
+                label: NSLocalizedString("vu_meter.right", comment: "Right channel VU meter"))
     } else {
-      drawMeter(x: x, bottom: meterBottom, height: meterHeight, level: leftLevel, peak: leftPeak, label: "M")
+      drawMeter(x: x, bottom: meterBottom, height: meterHeight, level: leftLevel, peak: leftPeak,
+                label: NSLocalizedString("vu_meter.mono", comment: "Mono VU meter"))
     }
   }
 

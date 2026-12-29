@@ -284,6 +284,7 @@ class MainWindowController: PlayerWindowController {
     .blackOutMonitor,
     .useLegacyFullScreen,
     .displayTimeAndBatteryInFullScreen,
+    .hideVUMeters,
     .controlBarToolbarButtons,
     .alwaysShowOnTopIcon,
     .unlockWindowAspectRatio,
@@ -343,6 +344,9 @@ class MainWindowController: PlayerWindowController {
         }
         fadeableViews.update()
       }
+    case PK.hideVUMeters.rawValue:
+      player.ensureVUMeterFilter()
+      vuMeterView?.playbackStateChanged()
     case PK.controlBarToolbarButtons.rawValue:
       osc.setupOSCToolbarButtons()
     case PK.alwaysShowOnTopIcon.rawValue:
